@@ -1,6 +1,5 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { flattenHistory } from '../lib/flatten.js'
 import { rebuildSurface } from '../lib/lossless.js'
 import { assertGoalEventsKept, orphanGoalRounds, stripOrphanGoalSources } from '../lib/goal-repair.js'
 
@@ -101,7 +100,7 @@ test('重写：折叠（flatten）之后 goal/change 也还在', () => {
     surfaceOp: { op: 'replace', startSeq: target.seq, endSeq: target.seq },
     sourceEventSeqs: [target.seq],
   })
-  const { events: out } = flattenHistory(events)
+  const out = rebuildSurface(events)
   assert.equal(out.some((event) => event.type === 'goal/change'), true, '折叠不能吃掉目标快照')
   assert.deepEqual(orphanGoalRounds(out), [])
 })
@@ -174,7 +173,7 @@ test('重建：被插件替换覆盖的 goal 轮次不复活，其余照旧保�
     surfaceOp: { op: 'replace', startSeq: goalRound.seq, endSeq: goalRound.seq },
     sourceEventSeqs: [goalRound.seq],
   })
-  const { events: out } = flattenHistory(events)
+  const out = rebuildSurface(events)
   const rounds = out.filter((event) => event.type === 'user/message' && event.data?.source?.kind === 'goal')
   assert.equal(rounds.length, 1, '被覆盖的那条没复活，另一条仍在')
   assert.notEqual(rounds[0].seq, goalRound.seq, '活下来的是没被覆盖的那条')
