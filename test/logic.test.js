@@ -37,20 +37,31 @@ test('判定：窗口不够不裁', () => {
   assert.match(plan.reason, /只有 2 个窗口/)
 })
 
-test('判定：可丢弃条数或占比不够不裁', () => {
+test('判定：窗口模式只看窗口，条数与占比不再拦截', () => {
+  // 窗口规则本身已经把收益锁死：够 2 的倍数且不少于 4 就切。
   const config = resolveConfig({})
-  assert.equal(planTrim({ events: 10000, windows: 8, droppable: 499, modelBefore: 10, modelAfter: 10 }, config).should, false)
-  const lowRatio = planTrim({ events: 100000, windows: 8, droppable: 600, modelBefore: 10, modelAfter: 10 }, config)
+  assert.equal(planTrim({ events: 10000, windows: 9, realWindows: 8, droppable: 1, modelBefore: 10, modelAfter: 10 }, config).should, true)
+  // 奇数窗也切，保留 3 窗。
+  const odd = planTrim({ events: 10000, windows: 6, realWindows: 5, droppable: 9000, modelBefore: 10, modelAfter: 10 }, config)
+  assert.equal(odd.should, true)
+  assert.match(odd.reason, /窗口 5 → 3/)
+  assert.equal(planTrim({ events: 10000, windows: 4, realWindows: 3, droppable: 9000, modelBefore: 10, modelAfter: 10 }, config).should, false)
+  // 无损 / 重建模式仍然按条数与占比把关。
+  const lossless = resolveConfig({ mode: 'lossless' })
+  assert.equal(planTrim({ events: 10000, windows: 8, droppable: 499, modelBefore: 10, modelAfter: 10 }, lossless).should, false)
+  const lowRatio = planTrim({ events: 100000, windows: 8, droppable: 600, modelBefore: 10, modelAfter: 10 }, lossless)
   assert.equal(lowRatio.should, false)
   assert.match(lowRatio.reason, /占比/)
 })
 
-test('判定：模型视图会变就保守跳过', () => {
-  const config = resolveConfig({})
+test('判定：模型视图闸门只对无损 / 重建生效', () => {
+  const config = resolveConfig({ mode: 'lossless' })
   const plan = planTrim({ events: 10000, windows: 8, droppable: 5000, modelBefore: 900, modelAfter: 800 }, config)
   assert.equal(plan.should, false)
   assert.match(plan.reason, /模型视图会变/)
-  const allowed = planTrim({ events: 10000, windows: 8, droppable: 5000, modelBefore: 900, modelAfter: 800 }, resolveConfig({ requireModelUnchanged: false }))
+  const windowMode = planTrim({ events: 10000, windows: 8, droppable: 5000, modelBefore: 900, modelAfter: 800 }, resolveConfig({}))
+  assert.equal(windowMode.should, true, '窗口模式不再看模型视图闸门')
+  const allowed = planTrim({ events: 10000, windows: 8, droppable: 5000, modelBefore: 900, modelAfter: 800 }, resolveConfig({ mode: 'lossless', requireModelUnchanged: false }))
   assert.equal(allowed.should, true)
 })
 
@@ -58,7 +69,7 @@ test('判定：都满足就裁，并说明理由', () => {
   const plan = planTrim({ events: 29497, windows: 10, droppable: 20116, modelBefore: 1000, modelAfter: 1000 }, resolveConfig({}))
   assert.equal(plan.should, true)
   assert.match(plan.reason, /窗口 10 → 2/)
-  assert.match(plan.reason, /68\.2%/)
+  assert.match(plan.reason, /历史切片/)
 })
 
 // --- the window definition this plugin cuts by -------------------------------
