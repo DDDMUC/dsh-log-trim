@@ -104,14 +104,23 @@ test('会话日志本身不受档案影响', async () => {
 /** 一份真实的合法会话日志（21 条事件，含标题与两条消息），用来验证「还原」这条链路。 */
 const REAL = path.join(import.meta.dirname, 'fixtures', 'session-real.jsonl.zstd')
 
-test('用档案整份还原：校验通过、事件数等于档案', async () => {
+const asarUnavailable = !process.versions.electron && /\.asar[\\/]/.test(process.env.DSH_INSTALL_DIR ?? '')
+test(asarUnavailable ? '普通 Node 不得绕过 ASAR 校验来还原档案' : '用档案整份还原：校验通过、事件数等于档案', async () => {
   const { restoreFullFromArchive, resolveConfig } = await import('../lib/index.js')
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dshlt-archive-real-'))
   const logFile = path.join(dir, 'session.v4.jsonl.zstd')
   fs.copyFileSync(REAL, logFile)
   const live = await readLogAsync(logFile)
   appendArchive(logFile, live.events)
-  const result = await restoreFullFromArchive(logFile, resolveConfig({}))
+  const original = fs.readFileSync(logFile)
+  const result = await restoreFullFromArchive(logFile, resolveConfig({ sessionsRoot: dir, isolateRoots: true }))
+  if (asarUnavailable) {
+    assert.equal(result.ok, false)
+    assert.match(result.error, /普通 Node 无法访问 ASAR/)
+    assert.deepEqual(fs.readFileSync(logFile), original)
+    assert.deepEqual(fs.readdirSync(dir).filter(name => /precompact|staging/.test(name)), [])
+    return
+  }
   assert.equal(result.ok, true, result.error)
   assert.equal(result.events, live.events.length)
   const after = await readLogAsync(logFile)

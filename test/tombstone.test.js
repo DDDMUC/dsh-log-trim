@@ -53,8 +53,17 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-test('隔离：only 只返回指定根目录，不追加默认根', () => {
+test('隔离：only 只返回指定根目录，不追加默认根', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roots-'))
+  t.mock.method(os, 'homedir', () => dir)
+  const previous = process.env.DSH_HOME
+  process.env.DSH_HOME = path.join(dir, '.dsh')
+  fs.mkdirSync(path.join(dir, '.dsh', 'sessions'), { recursive: true })
+  t.after(() => {
+    if (previous === undefined) delete process.env.DSH_HOME
+    else process.env.DSH_HOME = previous
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
   const only = discoverRoots(dir, { only: true })
   assert.deepEqual(only, [path.resolve(dir)])
   const all = discoverRoots(dir)

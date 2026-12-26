@@ -290,16 +290,15 @@ test('会话日志定位：只认合法 id，找不到就是 null', () => {
   const sessionDir = path.join(root, 'ws', 'session-abc123')
   fs.mkdirSync(sessionDir, { recursive: true })
   fs.writeFileSync(path.join(sessionDir, 'session.v4.jsonl.zstd'), 'x')
-  assert.equal(logFileOf(root, 'session-abc123'), path.join(sessionDir, 'session.v4.jsonl.zstd'))
-  assert.equal(logFileOf(root, 'session-nope'), null, '不存在的会话')
+  assert.equal(logFileOf(root, 'session-abc123', { isolateRoots: true }), path.join(sessionDir, 'session.v4.jsonl.zstd'))
+  assert.equal(logFileOf(root, 'session-nope', { isolateRoots: true }), null, '不存在的会话')
   assert.equal(logFileOf(root, '../etc/passwd'), null, '不接受路径穿越')
   assert.equal(logFileOf(root, ''), null, '空 id')
 })
 
-test('设置文件：写进去能读回来，只保留已知的键', () => {
-  const previous = process.env.HOME
+test('设置文件：写进去能读回来，只保留已知的键', (t) => {
   const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-compact-home-'))
-  process.env.HOME = fakeHome
+  t.mock.method(os, 'homedir', () => fakeHome)
   try {
     assert.deepEqual(readSavedConfig(), {}, '还没写过时是空对象')
     const resolved = resolveConfig({ keepWindows: 2, dryRun: true })
@@ -310,7 +309,7 @@ test('设置文件：写进去能读回来，只保留已知的键', () => {
     assert.equal(Object.keys(back).includes('sessionsRoot'), true, '路径也记住')
     assert.equal(Object.keys(back).includes('nonsense'), false, '多余键不写')
   } finally {
-    process.env.HOME = previous
+    fs.rmSync(fakeHome, { recursive: true, force: true })
   }
 })
 
@@ -335,11 +334,10 @@ test('格式判定：只认当前版本，旧版本算“旧格式”', () => {
   assert.equal(isCurrentLog('session.v4.jsonl.zstd.precompact-2026-01-01'), false, '备份不是日志')
 })
 
-test('多根发现：默认根 + 家目录下第二套 .dsh 都会被找到', () => {
+test('多根发现：默认根 + 家目录下第二套 .dsh 都会被找到', (t) => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-compact-roots-'))
-  const previous = process.env.HOME
   const previousDshHome = process.env.DSH_HOME
-  process.env.HOME = home
+  t.mock.method(os, 'homedir', () => home)
   delete process.env.DSH_HOME
   try {
     fs.mkdirSync(path.join(home, '.dsh', 'sessions', 'ws', 'session-a'), { recursive: true })
@@ -358,7 +356,7 @@ test('多根发现：默认根 + 家目录下第二套 .dsh 都会被找到', ()
     assert.equal(legacy.length, 1, 'v3 被单独列出')
     assert.equal(legacy[0].version, 3)
   } finally {
-    process.env.HOME = previous
+    fs.rmSync(home, { recursive: true, force: true })
     if (previousDshHome === undefined) delete process.env.DSH_HOME
     else process.env.DSH_HOME = previousDshHome
   }
